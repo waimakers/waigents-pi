@@ -52,7 +52,7 @@ import { getThemeByName, theme } from "../modes/interactive/theme/theme.ts";
 import { stripFrontmatter } from "../utils/frontmatter.ts";
 import { sleep } from "../utils/sleep.ts";
 import { normalizeToolResultImages } from "../utils/tool-result-images.ts";
-import { formatNoApiKeyFoundMessage, formatNoModelSelectedMessage } from "./auth-guidance.ts";
+import { formatNoApiKeyFoundMessage, formatNoModelSelectedMessage, formatReauthenticateHint } from "./auth-guidance.ts";
 import { type BashResult, executeBashWithOperations } from "./bash-executor.ts";
 import { generateBugReportSummary } from "./bug-report.ts";
 import type { CacheWarmer, CacheWarmingStatus } from "./cache-warmer.ts";
@@ -461,7 +461,7 @@ export class AgentSession {
 			throw new Error(
 				`Authentication failed for "${model.provider}". ` +
 					`Credentials may have expired or network is unavailable. ` +
-					`Run '/login ${model.provider}' to re-authenticate.`,
+					formatReauthenticateHint(model.provider),
 			);
 		}
 		throw new Error(formatNoApiKeyFoundMessage(model.provider));
@@ -1370,7 +1370,7 @@ export class AgentSession {
 					throw new Error(
 						`Authentication failed for "${this.model.provider}". ` +
 							`Credentials may have expired or network is unavailable. ` +
-							`Run '/login ${this.model.provider}' to re-authenticate.`,
+							formatReauthenticateHint(this.model.provider),
 					);
 				}
 				throw new Error(formatNoApiKeyFoundMessage(this.model.provider));

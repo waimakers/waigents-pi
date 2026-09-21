@@ -1,4 +1,5 @@
 import { APP_NAME } from "../config.ts";
+import { BROKERED_HIDDEN_COMMANDS, isBrokeredMode } from "./brokered.ts";
 import type { SourceInfo } from "./source-info.ts";
 
 export type SlashCommandSource = "extension" | "prompt" | "skill";
@@ -42,3 +43,9 @@ export const BUILTIN_SLASH_COMMANDS: ReadonlyArray<BuiltinSlashCommand> = [
 	{ name: "reload", description: "Reload keybindings, extensions, skills, prompts, themes, and context files" },
 	{ name: "quit", description: `Quit ${APP_NAME}` },
 ];
+
+/** Built-in commands for the current process. Brokered mode (see brokered.ts) drops /login and /logout. */
+export function getBuiltinSlashCommands(): ReadonlyArray<BuiltinSlashCommand> {
+	if (!isBrokeredMode()) return BUILTIN_SLASH_COMMANDS;
+	return BUILTIN_SLASH_COMMANDS.filter((command) => !BROKERED_HIDDEN_COMMANDS.has(command.name));
+}

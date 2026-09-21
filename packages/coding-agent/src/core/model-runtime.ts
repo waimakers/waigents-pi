@@ -41,6 +41,7 @@ import * as builtinProviderCatalog from "@earendil-works/pi-ai/providers/all";
 import { getAgentDir } from "../config.ts";
 import { operationSignal, raceWithAbortSignal } from "../utils/abort.ts";
 import { AuthStorage as DefaultAuthStorage } from "./auth-storage.ts";
+import { formatBrokeredProviderBlockedMessage, isBrokeredMode, isBrokeredProviderBlocked } from "./brokered.ts";
 import { ModelConfig } from "./model-config.ts";
 import { FileModelsStore, InMemoryCodingAgentModelsStore } from "./models-store.ts";
 import {
@@ -109,6 +110,12 @@ export class CredentialSynchronizationError extends Error {
 		this.operation = operation;
 		this.credential = credential;
 	}
+}
+
+/** Brokered mode (see brokered.ts): blocked providers are never offered, even when an env key makes them "available". */
+function withoutBrokeredBlockedProviders(models: readonly Model<Api>[]): readonly Model<Api>[] {
+	if (!isBrokeredMode()) return models;
+	return models.filter((model) => !isBrokeredProviderBlocked(model.provider));
 }
 
 function mergeHeaders(
@@ -408,7 +415,7 @@ export class ModelRuntime implements Models {
 			try {
 				const available = await this.models.getAvailable(providerId, options);
 				if (errorSeq === this.availabilityErrorSeq) this.availabilityError = undefined;
-				return available;
+				return withoutBrokeredBlockedProviders(available);
 			} catch (error) {
 				if (errorSeq === this.availabilityErrorSeq && !options?.signal?.aborted) {
 					this.availabilityError = error instanceof Error ? error.message : String(error);
@@ -417,11 +424,11 @@ export class ModelRuntime implements Models {
 			}
 		}
 		await this.queueAvailabilityRefresh(options?.signal);
-		return this.snapshot.available;
+		return withoutBrokeredBlockedProviders(this.snapshot.available);
 	}
 
 	getAvailableSnapshot(): readonly Model<Api>[] {
-		return this.snapshot.available;
+		return withoutBrokeredBlockedProviders(this.snapshot.available);
 	}
 
 	getError(): string | undefined {
@@ -475,6 +482,10 @@ export class ModelRuntime implements Models {
 		overrides: ModelRuntimeAuthOverrides = {},
 	): Promise<AuthResult | undefined> {
 		if (typeof providerOrModel === "string") return this.models.getAuth(providerOrModel, overrides);
+		// Brokered mode: never hand out request credentials for a blocked provider (covers callers that stream directly).
+		if (isBrokeredProviderBlocked(providerOrModel.provider)) {
+			throw new ModelsError("provider", formatBrokeredProviderBlockedMessage(providerOrModel.provider));
+		}
 		const resolution = await this.models.getAuth(providerOrModel, overrides);
 		if (!resolution) return undefined;
 		const configuredHeaders = resolveConfiguredModelHeaders(
@@ -579,6 +590,10 @@ export class ModelRuntime implements Models {
 		model: Model<Api>;
 		options: Omit<TOptions, "transformHeaders"> & ProviderRequestOptions;
 	}> {
+		// Brokered-mode safety net: every request path (stream, streamSimple, deferred) passes through here.
+		if (isBrokeredProviderBlocked(model.provider)) {
+			throw new ModelsError("provider", formatBrokeredProviderBlockedMessage(model.provider));
+		}
 		const provider = this.models.getProvider(model.provider);
 		if (!provider) throw new ModelsError("provider", `Unknown provider: ${model.provider}`);
 		const resolution = await this.getAuth(model, {

@@ -1,3 +1,4 @@
+import { getBrokerName, isBrokeredMode } from "../../core/brokered.ts";
 import type { ExtensionAPI, ExtensionCommandContext } from "../../core/extensions/types.ts";
 import { formatBytes, LlamaClient, type LlamaModelInfo, normalizeLlamaServerUrl } from "./client.ts";
 import { findHuggingFaceToken, HuggingFaceClient } from "./huggingface.ts";
@@ -29,7 +30,13 @@ function parseHuggingFaceModel(value: string): { repository: string; quantizatio
 async function configuredClient(ctx: ExtensionCommandContext): Promise<LlamaClient | undefined> {
 	const result = await ctx.modelRegistry.getProviderAuth(LLAMA_PROVIDER_ID);
 	if (!result) {
-		ctx.ui.notify(`Configure llama.cpp with /login ${LLAMA_PROVIDER_ID}`, "warning");
+		// Brokered mode has no /login (see core/brokered.ts).
+		ctx.ui.notify(
+			isBrokeredMode()
+				? `llama.cpp is not configured by ${getBrokerName()}.`
+				: `Configure llama.cpp with /login ${LLAMA_PROVIDER_ID}`,
+			"warning",
+		);
 		return undefined;
 	}
 	const configuredUrl = result.env?.LLAMA_BASE_URL;
